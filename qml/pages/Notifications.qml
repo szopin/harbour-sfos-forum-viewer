@@ -317,6 +317,7 @@ getPMs();
             width: parent.width
             contentHeight: delegateCol.height + Theme.paddingLarge
 
+            property string typeStr:  !!Object.keys(notif)[type - 1] ? "<i>" + Object.keys(notif)[type - 1].split("_").join(" ") + "</i>" : ""
             menu: ContextMenu {
        //         height: item.height
                 hasContent:  pMs >=3
@@ -343,6 +344,7 @@ getPMs();
                     verticalCenter: parent.verticalCenter
                     horizontalCenter: parent.horizontalCenter
                 }
+                opacity: read ? Theme.opacityHigh : 1.0
 
                 Row {
                     width: parent.width
@@ -351,30 +353,34 @@ getPMs();
                     Column {
                         width: parent.width - parent.spacing
 
-                        Label {
-                            text:  !pMs ? username + " - " + Object.keys(notif)[type - 1] + " - " + fancy_title : username + " - " + fancy_title
-                            width: parent.width
-                            textFormat: Text.RichText
-                            wrapMode: Text.Wrap
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: read ? Theme.primaryColor : Theme.highlightColor
-                        }
-
                         Row {
                             width: parent.width
-                            spacing: Theme.paddingMedium
-
+                            Label {
+                                //text: username + (!pMs ? "\n" + Object.keys(notif)[type - 1] : "")
+                                text: username + (!pMs ? "<br />" + typeStr : "")
+                                width: parent.width - dateLabel.width
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.highlightColor
+                                textFormat: Text.StyledText
+                            }
                             Label {
                                 id: dateLabel
                                 text: formatJsonDate(bumped)
                                 wrapMode: Text.Wrap
                                 elide: Text.ElideRight
-                                color: read ? Theme.primaryColor : Theme.highlightColor
                                 font.pixelSize: Theme.fontSizeSmall
-                                horizontalAlignment: Text.AlignLeft
+                                color: Theme.secondaryHighlightColor
+                                horizontalAlignment: Text.AlignRight
                             }
-
                         }
+                        Label {
+                            text: fancy_title
+                            width: parent.width
+                            textFormat: Text.RichText
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+
                     }
                 }
             }
