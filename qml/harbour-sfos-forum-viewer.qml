@@ -47,8 +47,6 @@ ApplicationWindow
     property bool checkemb
     property var latest: ListModel{id: latest}
     readonly property string source: "https://forum.sailfishos.org/"
-    //: date format including date and time but no weekday
-    readonly property string dateTimeFormat: qsTr("d/M/yyyy '('hh':'mm')'")
     ConfigurationGroup {
         id: mainConfig
         path: "/apps/harbour-sfos-forum-viewer"
@@ -129,7 +127,9 @@ ApplicationWindow
     }
 
     function formatJsonDate(date) {
-        return new Date(date).toLocaleString(Qt.locale(), dateTimeFormat);
+        const dt = new Date(date)
+        return Format.formatDate(dt, Formatter.DateMedium)
+               + " (" + Format.formatDate(dt, Formatter.TimeValueTwentyFourHours) + ")"
     }
 
     function fetchLatestPosts() {
