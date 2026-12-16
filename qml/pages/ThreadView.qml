@@ -73,14 +73,49 @@ Page {
 
         return cooked
     }
-    // add some styling to "Hide Details" type post elements.
-    // These look like this: "<details>\n<summary>some text</summary>\n<p>hidden text</p>\n</details>
-    // as we can't "hide" them within a text label, style them smaller and show a description:
-    function styleDetailsElements(cooked) {
-        cooked = cooked.replace(/<summary>/g, "<summary><b>")
-        cooked = cooked.replace(/<\/summary>/g, "</b></summary><i> (hidden section)</i><font size='smaller'><blockquote>")
-        cooked = cooked.replace(/<\/details>/g, "</blockquote></font></details>")
-        return cooked
+    /* add some styling to "Hide Details" type post elements.
+       These look like this: "<details>\n<summary>some text</summary>\n<p>hidden text</p>\n</details>
+
+       We remove the hidden text, but save it to show somewhere else.
+
+       counterintuitively, working with start/end and slice is more reliable
+       than throwing regular expressions at html
+    */
+    function styleDetailsElements(cooked, index) {
+
+        const details_start = cooked.search(/<details>\s/)
+        const details_end   = cooked.search(/<\/details>\s/)
+        const summary_start = cooked.search(/<summary>\s/)
+        const summary_end   = cooked.search(/<\/summary>\s/)
+
+        // check that the search succeeded, we don't want to slice where we shouldn't slice:
+        if( [ details_start, details_end, summary_start, summary_end ].indexOf(-1) !== -1) {
+            console.debug("Search for <details> tags failed!")
+            return [ cooked, "" ]
+        }
+
+        const details_start_len = "<details>".length + 1
+        const details_end_len = "</details>".length + 1
+        const summary_start_len = "<summary>".length + 1
+        const summary_end_len = "</summary>".length + 1
+
+        // save the texts
+        const extracted = cooked.slice(summary_end + summary_end_len, details_end)
+        const summary = cooked.slice(summary_start + summary_start_len, summary_end)
+        // remove the details text
+        cooked = cooked.slice(0, summary_end + summary_end_len, details_end)
+               + cooked.slice(details_end + summary_end_len)
+        // as the details text comes after the summary text, indices should still be valid.
+        // make summary a link:
+        cooked = cooked.slice(0, details_start) // remove <details><summary>
+               // fixme: we kill <p>, but retain the final</p>. for now, just add a <p>
+               + "<p>&nbsp;&#x25B9;&nbsp;<a href='#collapsed-" + index + "'>"
+               + cooked.slice(summary_start + summary_start_len, summary_end) // retain the description
+               + "</a>&nbsp;<font size='smaller'>[collapsed]</font>"
+               + cooked.slice(summary_end + summary_end_len)
+        const replaced_length = ( cooked.indexOf("[collapsed]</font>") + "[collapsed]</font>".length ) - details_start
+        // save details_start and the length of our placeholder, so we can later restore the snippet:
+        return [ cooked, extracted, summary, details_start, replaced_length ]
     }
 
     function remspam(user_id, username){
@@ -386,12 +421,25 @@ Page {
             if(post.cooked.indexOf('<iframe src="https://www.youtube' > 0)) {
                 precook = cutYTiframes(precook)
             }
-            if(post.cooked.indexOf('<details' > 0)) {
-                precook = styleDetailsElements(precook)
+            var collapsed_parts = []
+            var partindex = 0
+            while(/<details/.test(precook)) {
+                var r = styleDetailsElements(precook, partindex)
+                precook = r[0]
+                var part = {
+                    "text": r[1].length > 0 ? r[1] : "",
+                    "title": r[2].length > 0 ? r[2] : "",
+                    "start": r[3],
+                    "length": r[4],
+                }
+                collapsed_parts[partindex] = part
+                partindex += 1
             }
 
             list.model.append({
                                   cooked: precook,
+                                  // store as a string, otherwise we have to deal with model-in-model later
+                                  collapsed_parts: JSON.stringify(collapsed_parts),
                                   username: post.username,
                                   usertitle: !!post.user_title ? post.user_title : "",
                                   avatar: post.avatar_template,//.replace("{size}", 2* Theme.paddingLarge),
@@ -735,7 +783,27 @@ ListModel { id: replyModel}
                     textFormat: Text.RichText
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeSmall
+                    function uncollapse(coll_idx) {
+                        const coll_parts = JSON.parse(model.collapsed_parts)
+                        var coll_obj = coll_parts[coll_idx]
+                        const new_title = "<strong>" + coll_obj["title"] + "</strong>:\n"
+                        var uncollapsed = cooked.slice(0, coll_obj["start"])
+                            + new_title
+                            + "<p style=' margin-left: 2ex;'>"
+                            + coll_obj["text"]
+                            + "</p>"
+                            + cooked.slice(coll_obj["start"] + coll_obj["length"])
+                        text = "<style>" +
+                            "a { color: %1 }".arg(Theme.highlightColor) +
+                            "</style>" +
+                            "<p>" + uncollapsed + "</p>"
+                    }
                     onLinkActivated:{
+                        // deal with hidden/collapsed section, see styleDetailsElements()
+                        if (/^#collapsed-/.test(link)) {
+                            uncollapse(link.split("-")[1])
+                            return
+                        }
                         var link1= /^https:\/\/forum.sailfishos.org\/t\/([\w-]*[a-z-]+[\w-]+\/)?(\d+)\/?(\d+)*/.exec(link)
                         if (!link1 && /^https:\/\/forum.sailfishos.org\/t\/[\w-]+?\/?/.exec(link)){
                             getRedirect(link);
