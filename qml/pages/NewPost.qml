@@ -274,7 +274,7 @@ Dialog {
                 id: drafts
                 path: "/apps/harbour-sfos-forum-viewer/drafts"
             }
-            DialogHeader { id: header; title: qsTr("Discard draft?") }
+            DialogHeader { id: header; title: qsTr("Discard draft?"); cancelText: qsTr("Back") }
             Column {
                 width: parent.width
                 anchors.top: header.bottom
